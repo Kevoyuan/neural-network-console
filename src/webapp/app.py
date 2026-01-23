@@ -81,6 +81,7 @@ def convert():
     if not filename:
         return jsonify({'error': 'Filename required'}), 400
 
+    filename = secure_filename(filename)
     filepath = os.path.join(UPLOAD_FOLDER, filename)
     output_path = filepath + '.py'
 
@@ -107,6 +108,7 @@ def train():
     if not filename:
         return jsonify({'error': 'Filename required'}), 400
 
+    filename = secure_filename(filename)
     filepath = os.path.join(UPLOAD_FOLDER, filename)
 
     # Generate wrapper script

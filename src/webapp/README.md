@@ -25,6 +25,7 @@ This is a web application version of Neural Network Console.
 
 ## Features
 
-- **Upload**: Upload `.sdcproj` files.
+- **Visual Network Editor**: Design neural networks in your browser using a drag-and-drop interface. Components are dynamically loaded from the `settings/` directory.
+- **Upload**: Upload existing `.sdcproj` files.
 - **Convert**: Convert the project to Python code using `sdeep_console_cli_util`.
 - **Train**: Generate a training script template.
