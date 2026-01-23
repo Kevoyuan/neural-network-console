@@ -5,11 +5,13 @@ from flask import Flask, render_template, request, jsonify
 from werkzeug.utils import secure_filename
 import tempfile
 import shutil
+from component_parser import ComponentParser
 
 app = Flask(__name__)
 
 # Paths
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../'))
+SETTINGS_DIR = os.path.join(BASE_DIR, 'settings')
 CLI_TOOL = os.path.join(BASE_DIR, 'sdeep_console_cli_util')
 
 # Ensure temp directory
@@ -19,6 +21,33 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 @app.route('/')
 def index():
     return render_template('index.html')
+
+@app.route('/editor')
+def editor():
+    return render_template('editor.html')
+
+@app.route('/api/components')
+def get_components():
+    parser = ComponentParser(SETTINGS_DIR)
+    data = parser.parse()
+    return jsonify(data)
+
+@app.route('/save_project', methods=['POST'])
+def save_project():
+    data = request.json
+    content = data.get('content')
+    filename = data.get('filename', 'project.sdcproj')
+
+    if not content:
+        return jsonify({'error': 'No content'}), 400
+
+    filename = secure_filename(filename)
+    filepath = os.path.join(UPLOAD_FOLDER, filename)
+
+    with open(filepath, 'w') as f:
+        f.write(content)
+
+    return jsonify({'message': 'Saved', 'filename': filename})
 
 @app.route('/upload', methods=['POST'])
 def upload_file():
