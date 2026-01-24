@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neural Network Console Web</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; }
+        .section { margin-bottom: 20px; border: 1px solid #ccc; padding: 15px; border-radius: 5px; }
+        textarea { width: 100%; height: 300px; font-family: monospace; }
+        button { padding: 10px 20px; cursor: pointer; }
+        pre { background: #f0f0f0; padding: 10px; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Neural Network Console Web</h1>
+
+        <div class="section">
+            <h2>0. Design Network</h2>
+            <button onclick="window.location.href='/editor'">Open Visual Editor</button>
+        </div>
+
+        <div class="section">
+            <h2>1. Upload Project (.sdcproj)</h2>
+            <input type="file" id="fileInput" accept=".sdcproj">
+            <button onclick="uploadFile()">Upload</button>
+            <div id="uploadResult"></div>
+        </div>
+
+        <div class="section">
+            <h2>2. Project Info</h2>
+            <pre id="projectInfo">Upload a file to see info.</pre>
+        </div>
+
+        <div class="section">
+            <h2>3. Actions</h2>
+            <button onclick="convertProject()" id="btnConvert" disabled>Generate Network Code</button>
+            <button onclick="trainProject()" id="btnTrain" disabled>Generate Training Script</button>
+        </div>
+
+        <div class="section">
+            <h2>4. Output Code</h2>
+            <textarea id="outputCode" readonly></textarea>
+        </div>
+    </div>
+
+    <script>
+        let currentFilename = null;
+
+        async function uploadFile() {
+            const fileInput = document.getElementById('fileInput');
+            if (!fileInput.files[0]) {
+                alert('Please select a file');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+
+            const res = await fetch('/upload', {
+                method: 'POST',
+                body: formData
+            });
+
+            const data = await res.json();
+            if (data.error) {
+                document.getElementById('uploadResult').innerText = 'Error: ' + data.error;
+            } else {
+                document.getElementById('uploadResult').innerText = 'Uploaded: ' + data.filename;
+                document.getElementById('projectInfo').innerText = JSON.stringify(data.info, null, 2);
+                currentFilename = data.filename;
+                document.getElementById('btnConvert').disabled = false;
+                document.getElementById('btnTrain').disabled = false;
+            }
+        }
+
+        async function convertProject() {
+            if (!currentFilename) return;
+            document.getElementById('outputCode').value = "Converting...";
+
+            const res = await fetch('/convert', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({filename: currentFilename})
+            });
+
+            const data = await res.json();
+            if (data.error) {
+                document.getElementById('outputCode').value = 'Error: ' + data.error + '\n' + (data.stderr || '');
+            } else {
+                document.getElementById('outputCode').value = data.code;
+            }
+        }
+
+        async function trainProject() {
+            if (!currentFilename) return;
+            document.getElementById('outputCode').value = "Generating script...";
+
+            const res = await fetch('/train', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({filename: currentFilename})
+            });
+
+            const data = await res.json();
+            if (data.error) {
+                document.getElementById('outputCode').value = 'Error: ' + data.error;
+            } else {
+                document.getElementById('outputCode').value = data.script;
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visual Editor - Neural Network Console</title>
+    <style>
+        body { margin: 0; padding: 0; display: flex; height: 100vh; font-family: sans-serif; overflow: hidden; }
+        #sidebar { width: 250px; background: #eee; border-right: 1px solid #ccc; display: flex; flex-direction: column; }
+        #sidebar-header { padding: 10px; background: #ddd; font-weight: bold; }
+        #components-list { flex: 1; overflow-y: auto; padding: 10px; }
+        .component-category { font-weight: bold; margin-top: 10px; cursor: pointer; }
+        .component-item { padding: 5px; margin: 2px 0; background: white; border: 1px solid #ccc; cursor: grab; user-select: none; }
+        .component-item:active { cursor: grabbing; }
+
+        #main-area { flex: 1; position: relative; background: #fff; overflow: hidden; }
+        #svg-canvas { width: 100%; height: 100%; cursor: crosshair; }
+
+        #properties-panel { width: 300px; background: #f8f8f8; border-left: 1px solid #ccc; display: flex; flex-direction: column; }
+        #props-header { padding: 10px; background: #e0e0e0; font-weight: bold; }
+        #props-content { flex: 1; padding: 10px; overflow-y: auto; }
+        .prop-row { margin-bottom: 10px; }
+        .prop-label { display: block; font-size: 0.9em; margin-bottom: 2px; }
+        .prop-input { width: 100%; box-sizing: border-box; }
+
+        #toolbar { position: absolute; top: 10px; right: 320px; z-index: 100; }
+        button { padding: 8px 15px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; }
+        button:hover { background: #0056b3; }
+
+        /* SVG Styles */
+        .node-rect { fill: #fff; stroke: #333; stroke-width: 2px; }
+        .node-rect.selected { stroke: #007bff; stroke-width: 3px; }
+        .node-text { font-size: 14px; pointer-events: none; }
+        .connector { fill: #666; cursor: pointer; }
+        .connector:hover { fill: #007bff; }
+        .link-line { stroke: #666; stroke-width: 2px; fill: none; }
+    </style>
+</head>
+<body>
+    <div id="sidebar">
+        <div id="sidebar-header">Components</div>
+        <div id="components-list">Loading...</div>
+    </div>
+
+    <div id="main-area">
+        <div id="toolbar">
+            <button onclick="saveProject()">Save & Convert</button>
+        </div>
+        <svg id="svg-canvas">
+            <defs>
+                <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+                    <polygon points="0 0, 10 3.5, 0 7" fill="#666" />
+                </marker>
+            </defs>
+            <g id="links-layer"></g>
+            <g id="nodes-layer"></g>
+            <path id="drag-line" d="" stroke="#999" stroke-width="2" stroke-dasharray="5,5" fill="none" style="display:none;"/>
+        </svg>
+    </div>
+
+    <div id="properties-panel">
+        <div id="props-header">Properties</div>
+        <div id="props-content">Select a node</div>
+    </div>
+
+    <script>
+        // State
+        const nodes = []; // {id, type, x, y, properties: {}}
+        const links = []; // {id, sourceId, destId}
+        let nextNodeId = 0;
+        let nextLinkId = 0;
+        let selectedNodeId = null;
+        let isDragging = false;
+        let dragNodeId = null;
+        let dragOffsetX = 0;
+        let dragOffsetY = 0;
+        let isConnecting = false;
+        let connectSourceId = null;
+
+        const svg = document.getElementById('svg-canvas');
+        const nodesLayer = document.getElementById('nodes-layer');
+        const linksLayer = document.getElementById('links-layer');
+        const dragLine = document.getElementById('drag-line');
+        const propsContent = document.getElementById('props-content');
+
+        let componentDefinitions = {};
+
+        // Expose for testing
+        window.nodes = nodes;
+        window.links = links;
+        window.addNode = addNode;
+        window.render = render;
+
+        // Initialization
+        fetch('/api/components')
+            .then(r => r.json())
+            .then(data => {
+                const list = document.getElementById('components-list');
+                list.innerHTML = '';
+                data.forEach(cat => {
+                    const catDiv = document.createElement('div');
+                    catDiv.className = 'component-category';
+                    catDiv.innerText = cat.name;
+                    list.appendChild(catDiv);
+
+                    cat.components.forEach(comp => {
+                        componentDefinitions[comp.name] = comp;
+                        const item = document.createElement('div');
+                        item.className = 'component-item';
+                        item.innerText = comp.name;
+                        item.draggable = true;
+                        item.ondragstart = (e) => {
+                            e.dataTransfer.setData('text/plain', comp.name);
+                        };
+                        list.appendChild(item);
+                    });
+                });
+            });
+
+        // Canvas Events
+        svg.ondragover = (e) => e.preventDefault();
+        svg.ondrop = (e) => {
+            e.preventDefault();
+            const type = e.dataTransfer.getData('text/plain');
+            const rect = svg.getBoundingClientRect();
+            addNode(type, e.clientX - rect.left, e.clientY - rect.top);
+        };
+
+        svg.onmousemove = (e) => {
+            if (isDragging && dragNodeId !== null) {
+                const node = nodes.find(n => n.id === dragNodeId);
+                node.x = e.clientX - svg.getBoundingClientRect().left - dragOffsetX;
+                node.y = e.clientY - svg.getBoundingClientRect().top - dragOffsetY;
+                render();
+            } else if (isConnecting) {
+                const sourceNode = nodes.find(n => n.id === connectSourceId);
+                const rect = svg.getBoundingClientRect();
+                const mx = e.clientX - rect.left;
+                const my = e.clientY - rect.top;
+                dragLine.setAttribute('d', `M ${sourceNode.x + 100} ${sourceNode.y + 25} L ${mx} ${my}`);
+            }
+        };
+
+        svg.onmouseup = () => {
+            isDragging = false;
+            dragNodeId = null;
+            if (isConnecting) {
+                isConnecting = false;
+                dragLine.style.display = 'none';
+            }
+        };
+
+        svg.onclick = (e) => {
+            if (e.target === svg) {
+                selectedNodeId = null;
+                render();
+                updatePropsPanel();
+            }
+        }
+
+        function addNode(type, x, y) {
+            const def = componentDefinitions[type];
+            // Init properties
+            const props = {};
+            if (def && def.properties) {
+                def.properties.forEach(p => {
+                    props[p.Name] = p.Value || '';
+                });
+            }
+            props['Name'] = `${type}`; // Unique name logic simpler for POC
+
+            nodes.push({ id: nextNodeId++, type, x, y, properties: props });
+            render();
+        }
+
+        function render() {
+            // Clear layers (simple, efficient enough for POC)
+            while(nodesLayer.firstChild) nodesLayer.removeChild(nodesLayer.firstChild);
+            while(linksLayer.firstChild) linksLayer.removeChild(linksLayer.firstChild);
+
+            // Draw Links
+            links.forEach(l => {
+                const src = nodes.find(n => n.id === l.sourceId);
+                const dst = nodes.find(n => n.id === l.destId);
+                if (src && dst) {
+                    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    const sx = src.x + 100;
+                    const sy = src.y + 25;
+                    const dx = dst.x;
+                    const dy = dst.y + 25;
+                    // Bezier
+                    path.setAttribute('d', `M ${sx} ${sy} C ${sx+50} ${sy}, ${dx-50} ${dy}, ${dx} ${dy}`);
+                    path.setAttribute('class', 'link-line');
+                    path.setAttribute('marker-end', 'url(#arrowhead)');
+                    linksLayer.appendChild(path);
+                }
+            });
+
+            // Draw Nodes
+            nodes.forEach(n => {
+                const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                g.setAttribute('transform', `translate(${n.x}, ${n.y})`);
+
+                // Box
+                const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                rect.setAttribute('width', '100');
+                rect.setAttribute('height', '50');
+                rect.setAttribute('class', `node-rect ${selectedNodeId === n.id ? 'selected' : ''}`);
+                rect.onmousedown = (e) => {
+                    e.stopPropagation();
+                    selectedNodeId = n.id;
+                    isDragging = true;
+                    dragNodeId = n.id;
+                    dragOffsetX = e.offsetX - n.x;
+                    dragOffsetY = e.offsetY - n.y;
+                    render();
+                    updatePropsPanel();
+                };
+                g.appendChild(rect);
+
+                // Text
+                const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                text.setAttribute('x', '50');
+                text.setAttribute('y', '30');
+                text.setAttribute('text-anchor', 'middle');
+                text.setAttribute('class', 'node-text');
+                text.textContent = n.type;
+                g.appendChild(text);
+
+                // Input Port (Left)
+                if (n.type !== 'Input') { // Input layer has no input port
+                    const inPort = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                    inPort.setAttribute('cx', '0');
+                    inPort.setAttribute('cy', '25');
+                    inPort.setAttribute('r', '5');
+                    inPort.setAttribute('class', 'connector');
+                    inPort.onmouseup = (e) => {
+                        e.stopPropagation();
+                        if (isConnecting && connectSourceId !== null && connectSourceId !== n.id) {
+                            // Finish connection
+                            links.push({ id: nextLinkId++, sourceId: connectSourceId, destId: n.id });
+                            isConnecting = false;
+                            dragLine.style.display = 'none';
+                            render();
+                        }
+                    };
+                    g.appendChild(inPort);
+                }
+
+                // Output Port (Right)
+                const outPort = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                outPort.setAttribute('cx', '100');
+                outPort.setAttribute('cy', '25');
+                outPort.setAttribute('r', '5');
+                outPort.setAttribute('class', 'connector');
+                outPort.onmousedown = (e) => {
+                    e.stopPropagation();
+                    isConnecting = true;
+                    connectSourceId = n.id;
+                    const rect = svg.getBoundingClientRect();
+                    dragLine.setAttribute('d', `M ${n.x + 100} ${n.y + 25} L ${e.clientX - rect.left} ${e.clientY - rect.top}`);
+                    dragLine.style.display = 'block';
+                };
+                g.appendChild(outPort);
+
+                nodesLayer.appendChild(g);
+            });
+        }
+
+        function updatePropsPanel() {
+            propsContent.innerHTML = '';
+            if (selectedNodeId === null) {
+                propsContent.innerText = 'Select a node';
+                return;
+            }
+
+            const node = nodes.find(n => n.id === selectedNodeId);
+            const def = componentDefinitions[node.type];
+
+            // Name field always present
+            addPropInput(node, 'Name', 'Text');
+
+            if (def && def.properties) {
+                def.properties.forEach(p => {
+                    if (p.Name !== 'Name') { // Already added
+                       addPropInput(node, p.Name, p.type, p.Options);
+                    }
+                });
+            }
+        }
+
+        function addPropInput(node, name, type, options) {
+            const row = document.createElement('div');
+            row.className = 'prop-row';
+
+            const label = document.createElement('label');
+            label.className = 'prop-label';
+            label.innerText = name;
+            row.appendChild(label);
+
+            let input;
+            if (options) {
+                input = document.createElement('select');
+                input.className = 'prop-input';
+                options.forEach(opt => {
+                    const o = document.createElement('option');
+                    o.value = opt;
+                    o.innerText = opt;
+                    if (node.properties[name] === opt) o.selected = true;
+                    input.appendChild(o);
+                });
+                input.onchange = (e) => { node.properties[name] = e.target.value; };
+            } else {
+                input = document.createElement('input');
+                input.className = 'prop-input';
+                input.value = node.properties[name] || '';
+                input.oninput = (e) => { node.properties[name] = e.target.value; };
+            }
+
+            row.appendChild(input);
+            propsContent.appendChild(row);
+        }
+
+        async function saveProject() {
+            // Generate .sdcproj content
+            let content = `[General]\nIsSample=0\n[Engine]\nSDeepEngineType=NNabla\n[Network_Global]\n`;
+            content += `NumLayer=${nodes.length}\n`;
+            content += `NumLink=${links.length}\n`;
+
+            nodes.forEach((n, idx) => {
+                content += `[Layer_${idx}]\n`;
+                // Map internal ID to visual ID (just index for now)
+                // We need to map internal IDs to 0-indexed IDs for saving
+                n.saveId = idx;
+                content += `ID=${idx}\n`;
+                content += `Type=${n.type}\n`;
+                content += `Position_0=${n.x}\n`;
+                content += `Position_1=${n.y}\n`;
+                content += `Position_2=100\n`; // Width
+                content += `Position_3=50\n`; // Height
+
+                let propIdx = 0;
+                for (const [key, val] of Object.entries(n.properties)) {
+                    content += `Property_${propIdx}_Name=${key}\n`;
+                    content += `Property_${propIdx}_Value=${val}\n`;
+                    propIdx++;
+                }
+                content += `NumProperty=${propIdx}\n`;
+            });
+
+            links.forEach((l, idx) => {
+                const src = nodes.find(n => n.id === l.sourceId);
+                const dst = nodes.find(n => n.id === l.destId);
+                content += `[Link_${idx}]\n`;
+                content += `ID=${idx}\n`;
+                content += `SourceLayerID=${src.saveId}\n`;
+                content += `SourcePinIndex=0\n`;
+                content += `DestLayerID=${dst.saveId}\n`;
+                content += `DestPinIndex=0\n`;
+            });
+
+            // Add required sections for valid sdcproj
+            content += `[Dataset]\nNum=0\n[Config]\nMaxEpoch=10\nBatchSize=64\n`;
+
+            // Send to backend
+            const res = await fetch('/save_project', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    filename: 'my_visual_project.sdcproj',
+                    content: content
+                })
+            });
+
+            const data = await res.json();
+            if (data.message === 'Saved') {
+                alert('Saved! Redirecting to conversion...');
+                window.location.href = '/'; // Go back to main to convert/train
+            }
+        }
+    </script>
+</body>
+</html>

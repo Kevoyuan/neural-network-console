@@ -31,3 +31,9 @@ __recovery
 /nnc-plugin
 /settings.json
 /src/neural_network_console/Win64
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+sdeep_console_cli_util
+src/webapp/uploads/
