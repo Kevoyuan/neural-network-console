@@ -1,10 +1,10 @@
 # Neural Network Console
 
-**[日本語](document/ja/README.md)**
+**[日本語](document/ja/README.md)** | **[中文](README_zh.md)**
 
 ## Overview
 
-Neural Network Console is a Windows-based GUI application for designing, training, and evaluating neural networks. It is an integrated development environment for Deep Learning that enables visual network design, efficient trial-and-error through neural architecture search, and comprehensive model management.
+Neural Network Console is a GUI application for designing, training, and evaluating neural networks. It is an integrated development environment for Deep Learning that enables visual network design, efficient trial-and-error through neural architecture search, and comprehensive model management.
 
 ![Neural Network Console Screenshot](images/screen-shot.png)
 
@@ -45,14 +45,35 @@ This tool is particularly suited for educational purposes for those who want to 
   - Audio classification
   - Time series analysis
 
-## System Requirements
+## Web Application (Cross-Platform)
+
+We now offer a **Web Application** version that runs on Linux, macOS, and Windows. It brings the visual editor to your browser.
+
+### Features
+- **Visual Network Editor**: Design neural networks in your browser using a drag-and-drop interface.
+- **Upload**: Upload existing `.sdcproj` files.
+- **Convert**: Convert the project to Python code.
+- **Train**: Generate a training script template.
+
+### How to Run
+1. Navigate to `src/webapp`:
+   ```bash
+   cd src/webapp
+   ```
+2. Run the application:
+   ```bash
+   python3 app.py
+   ```
+3. Open your browser at `http://localhost:5000`.
+
+## System Requirements (Windows Desktop App)
 
 - **Operating System**: Windows 10 or later (64-bit)
 - **Memory**: 8 GB RAM minimum, 16 GB recommended
 - **Storage**: 10 GB available space
 - **GPU**: NVIDIA GPU with CUDA support (optional, for GPU acceleration)
 
-## Installation
+## Installation (Windows Desktop App)
 
 1. Download the latest version from [GitHub Releases](https://github.com/sony/neural-network-console/releases)
 2. Extract the 7z file and copy the extracted `neural_network_console` folder to C:\ drive
