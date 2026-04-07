@@ -47,37 +47,38 @@ void GaussianProcess::AddData(const FListT<double> &x, double y)
 int GaussianProcess::Train()
 {
     int result = true;
-	assert(x_.GetSize() == y_.GetSize());
+	const int x_size = x_.GetSize();
+	assert(x_size == y_.GetSize());
 
-	if (x_.GetSize() >= 1) {
+	if (x_size >= 1) {
 		//Calc Kernel (Gram) Matrix
-		double *kernel_matrix = new double[x_.GetSize() * x_.GetSize() * 2];
-		for (int i = 0 ; i < x_.GetSize() ; i++) {
-			for (int i2 = 0 ; i2 < x_.GetSize() ; i2++) {
-				kernel_matrix[i * x_.GetSize() * 2 + i2] = Kernel(x_.GetAt(i), x_.GetAt(i2));
+		double *kernel_matrix = new double[x_size * x_size * 2];
+		for (int i = 0 ; i < x_size ; i++) {
+			for (int i2 = 0 ; i2 < x_size ; i2++) {
+				kernel_matrix[i * x_size * 2 + i2] = Kernel(x_.GetAt(i), x_.GetAt(i2));
 			}
-			kernel_matrix[i * x_.GetSize() * 2 + i] += beta_inv_;
+			kernel_matrix[i * x_size * 2 + i] += beta_inv_;
 		}
 
 		//Inverse Matrix
 		{
-			double **matin = new double *[x_.GetSize()];
-			double **matout = new double *[x_.GetSize()];
-			for (int i = 0 ; i < x_.GetSize() ; i++) {
-				matin[i] = kernel_matrix + i * x_.GetSize() * 2;
-				matout[i] = kernel_matrix + i * x_.GetSize() * 2 + x_.GetSize();
+			double **matin = new double *[x_size];
+			double **matout = new double *[x_size];
+			for (int i = 0 ; i < x_size ; i++) {
+				matin[i] = kernel_matrix + i * x_size * 2;
+				matout[i] = kernel_matrix + i * x_size * 2 + x_size;
 			}
 
-			kernel_matrix_det_ = Det(x_.GetSize(), matin, matout);
+			kernel_matrix_det_ = Det(x_size, matin, matout);
 			result &= kernel_matrix_det_ > 0.0;
 
-			result &= InverseMatrix(x_.GetSize(), matin, matout) > 0.0;
+			result &= InverseMatrix(x_size, matin, matout) > 0.0;
 
 			kernel_matrix_inv_.Clear();
-			for (int i = 0 ; i < x_.GetSize() ; i++) {
+			for (int i = 0 ; i < x_size ; i++) {
 				FListT<double> &v = kernel_matrix_inv_.Add();
-				for (int i2 = 0 ; i2 < x_.GetSize() ; i2++) {
-					const double a = kernel_matrix[i * x_.GetSize() * 2 + x_.GetSize() + i2];
+				for (int i2 = 0 ; i2 < x_size ; i2++) {
+					const double a = kernel_matrix[i * x_size * 2 + x_size + i2];
 					v.Add(a);
 				}
 			}
